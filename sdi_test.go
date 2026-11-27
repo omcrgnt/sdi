@@ -343,3 +343,128 @@ func TestCheckCycles(t *testing.T) {
 		t.Errorf("Resolve with mutual deps: expected no error, got %v", err)
 	}
 }
+
+// spyConsumer records Inject calls; Deps is intentionally empty.
+type spyConsumer struct {
+	injected bool
+}
+
+func (s *spyConsumer) Deps() []any { return nil }
+
+func (s *spyConsumer) Inject([]any) { s.injected = true }
+
+func assertNilResourceErr(t *testing.T, err error) {
+	t.Helper()
+	if !errors.Is(err, ErrNilResource) {
+		t.Fatalf("expected ErrNilResource, got %v", err)
+	}
+}
+
+func TestResolve_rejectsNilResources(t *testing.T) {
+	var nilPtr *repoImpl
+	var typedNilIface mockRepo = (*repoImpl)(nil)
+	var nilMap map[string]int
+	var nilSlice []int
+	var nilChan chan int
+	var nilFunc func()
+
+	cases := []struct {
+		name string
+		val  any
+	}{
+		{"typed nil pointer", nilPtr},
+		{"typed nil interface", typedNilIface},
+		{"typed nil map", nilMap},
+		{"typed nil slice", nilSlice},
+		{"typed nil chan", nilChan},
+		{"typed nil func", nilFunc},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			consumer := &spyConsumer{}
+
+			err := Resolve(restest.With(consumer, tc.val))
+			assertNilResourceErr(t, err)
+			if consumer.injected {
+				t.Fatal("Inject must not be called for a nil resource")
+			}
+		})
+	}
+}
+
+func TestResolve_nilResourceDoesNotPartiallyInject(t *testing.T) {
+	first := &spyConsumer{}
+	second := &spyConsumer{}
+	var repo *repoImpl
+
+	err := Resolve(restest.With(first, second, repo))
+	assertNilResourceErr(t, err)
+	if first.injected || second.injected {
+		t.Fatalf("Inject must not be called before validation: first=%v second=%v",
+			first.injected, second.injected)
+	}
+}
+
+func TestResolve_depsStubsAreNotNilResources(t *testing.T) {
+	t.Run("pointer stub without implementors", func(t *testing.T) {
+		err := Resolve(restest.With(&mockService{}))
+		if errors.Is(err, ErrNilResource) {
+			t.Fatalf("Deps pointer stub must not be treated as a nil resource: %v", err)
+		}
+		if err == nil || !strings.Contains(err.Error(), "unresolved dependency") {
+			t.Fatalf("expected unresolved dependency error, got %v", err)
+		}
+	})
+
+	t.Run("slice stub without implementors", func(t *testing.T) {
+		if err := Resolve(restest.With(&manyReadinessConsumer{})); err != nil {
+			t.Fatalf("Deps slice stub must not be treated as a nil resource: %v", err)
+		}
+	})
+}
+
+func TestCheckCycles_rejectsNilResources(t *testing.T) {
+	var repo *repoImpl
+
+	err := CheckCycles(restest.With(repo))
+	assertNilResourceErr(t, err)
+}
+
+func TestIsNilResource(t *testing.T) {
+	var nilPtr *repoImpl
+	var nilIface mockRepo
+	var typedNilIface mockRepo = (*repoImpl)(nil)
+	var nilMap map[string]int
+	var nilSlice []int
+	var nilChan chan int
+	var nilFunc func()
+
+	cases := []struct {
+		name string
+		val  any
+		want bool
+	}{
+		{"nil", nil, true},
+		{"nil pointer", nilPtr, true},
+		{"nil interface", nilIface, true},
+		{"interface holding typed nil pointer", typedNilIface, true},
+		{"nil map", nilMap, true},
+		{"nil slice", nilSlice, true},
+		{"nil chan", nilChan, true},
+		{"nil func", nilFunc, true},
+		{"non-nil pointer", &repoImpl{}, false},
+		{"non-nil empty slice", []int{}, false},
+		{"non-nil empty map", map[string]int{}, false},
+		{"non-nil func", func() {}, false},
+		{"non-nil value", 42, false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isNilResource(tc.val); got != tc.want {
+				t.Fatalf("isNilResource(%#v) = %v, want %v", tc.val, got, tc.want)
+			}
+		})
+	}
+}

@@ -10,8 +10,14 @@ Pipeline:
 
 Resolve:
 
-	1. collect entries in registration order ([Registry.WalkEntries])
-	2. inject — registration order; one-dep match; many → slice in registration order
+ 1. collect entries in registration order ([Registry.WalkEntries])
+ 2. reject typed-nil resources ([ErrNilResource]) before any Inject
+ 3. inject — registration order; one-dep match; many → slice in registration order
+
+Typed-nil resources — pointer, interface, map, slice, chan, func — are rejected
+in step 2: nil is never injected and no consumer receives a nil dependency.
+The check applies only to registry entry values. Dependency stubs in Deps()
+((*T)(nil), ([]T)(nil)) are type descriptors, not resources, and remain valid.
 
 CheckCycles (optional, not called by Resolve):
 

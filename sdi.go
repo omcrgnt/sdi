@@ -13,25 +13,43 @@ type poolEntry struct {
 }
 
 // Resolve wires dependencies via Deps/Inject. Pool entries must be materialized before call.
+// Typed-nil registry resources are rejected with [ErrNilResource] before any Inject.
 // One-dep: 0 → unresolved, 1 → inject, 2+ → ambiguous. Many-deps: registration order.
 // Mutual Deps cycles are allowed; use [CheckCycles] for optional DAG lint.
 func Resolve(reg Registry) error {
-	return inject(collectEntries(reg))
+	entries, err := collectEntries(reg)
+	if err != nil {
+		return err
+	}
+	return inject(entries)
 }
 
 // CheckCycles reports dependency cycles in Deps() graph. Resolve does not call this.
 // Optional lint for CI or debug when DAG discipline is desired.
 func CheckCycles(reg Registry) error {
-	return checkCycles(collectEntries(reg))
+	entries, err := collectEntries(reg)
+	if err != nil {
+		return err
+	}
+	return checkCycles(entries)
 }
 
-func collectEntries(reg Registry) []poolEntry {
+// collectEntries walks the registry and validates every resource before
+// injection. Typed-nil values (*T)(nil), ([]T)(nil), (map[K]V)(nil), etc. are
+// rejected with [ErrNilResource] so no consumer sees a nil dependency.
+func collectEntries(reg Registry) ([]poolEntry, error) {
 	var entries []poolEntry
+	var err error
 	reg.WalkEntries(func(e res.Entry) bool {
-		entries = append(entries, poolEntry{typ: e.Type(), res: e.Value()})
+		v := e.Value()
+		if isNilResource(v) {
+			err = fmt.Errorf("%w: type %v", ErrNilResource, e.Type())
+			return false
+		}
+		entries = append(entries, poolEntry{typ: e.Type(), res: v})
 		return true
 	})
-	return entries
+	return entries, err
 }
 
 func matchIndices(entries []poolEntry, consumerIdx int, stub any) ([]int, depSpec, error) {
