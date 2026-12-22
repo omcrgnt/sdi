@@ -28,12 +28,11 @@ func (r *{{.TypeName}}{{.TypeParams}}) Deps() []any {
 // Inject sets the dependencies for {{.TypeName}}.
 func (r *{{.TypeName}}{{.TypeParams}}) Inject(args []any) {
 	for _, arg := range args {
-		switch v := arg.(type) {
 		{{- range .Deps}}
-		case {{.Typ}}:
+		if v, ok := arg.({{.Typ}}); ok {
 			r.{{.Name}} = v
-		{{- end}}
 		}
+		{{- end}}
 	}
 }
 `

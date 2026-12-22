@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -64,7 +65,7 @@ type service struct {
 		"package testpkg",
 		"func (r *service) Deps() []any",
 		"(*repo)(nil)",
-		"case repo:",
+		"if v, ok := arg.(repo); ok {",
 		"r.repo = v",
 	} {
 		if !strings.Contains(output, exp) {
@@ -255,10 +256,75 @@ type service struct {
 	}
 
 	output := readGenFile(t, tmpDir, "service_sdi_gen.go")
-	for _, exp := range []string{"(*repo)(nil)", "(*cache)(nil)", "r.repo = v", "r.cache = v"} {
+	for _, exp := range []string{
+		"(*repo)(nil)",
+		"(*cache)(nil)",
+		"if v, ok := arg.(repo); ok {",
+		"if v, ok := arg.(cache); ok {",
+		"r.repo = v",
+		"r.cache = v",
+	} {
 		if !strings.Contains(output, exp) {
 			t.Errorf("expected %q in output", exp)
 		}
+	}
+	if strings.Contains(output, "switch ") {
+		t.Error("Inject must use independent type asserts, not a type switch")
+	}
+}
+
+func TestGenerator_oneConcreteTypeFillsAllMatchingDeps(t *testing.T) {
+	tmpDir := setupTestPkg(t)
+
+	writeFile(t, filepath.Join(tmpDir, "service.go"), `
+package testpkg
+
+type repo interface { Get() }
+type cache interface { C() }
+
+type deps struct {
+	repo repo
+	cache cache
+}
+
+type service struct {
+	deps
+}
+`)
+
+	if err := Run(tmpDir); err != nil {
+		t.Fatalf("Run failed: %v", err)
+	}
+
+	writeFile(t, filepath.Join(tmpDir, "inject_test.go"), `
+package testpkg
+
+import "testing"
+
+type both struct{}
+
+func (both) Get() {}
+func (both) C()   {}
+
+func TestInject_oneValueImplementsBothDeps(t *testing.T) {
+	s := &service{}
+	impl := both{}
+	s.Inject([]any{impl, impl})
+	if s.repo == nil {
+		t.Fatal("repo was not assigned")
+	}
+	if s.cache == nil {
+		t.Fatal("cache was not assigned")
+	}
+}
+`)
+
+	cmd := exec.Command("go", "test", ".")
+	cmd.Dir = tmpDir
+	cmd.Env = append(os.Environ(), "GOWORK=off")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("generated Inject failed: %v\n%s", err, out)
 	}
 }
 

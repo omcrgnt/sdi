@@ -12,7 +12,8 @@ Resolve:
 
  1. collect entries in registration order ([Registry.WalkEntries])
  2. reject typed-nil resources ([ErrNilResource]) before any Inject
- 3. inject — registration order; one-dep match; many → slice in registration order
+ 3. inject — registration order; one-dep match; many → slice in registration order.
+    One resource may match several Deps() stubs and is then passed to Inject once per stub.
 
 Typed-nil resources — pointer, interface, map, slice, chan, func — are rejected
 in step 2: nil is never injected and no consumer receives a nil dependency.

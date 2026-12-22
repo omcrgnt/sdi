@@ -10,6 +10,10 @@ type (
 	// is unsafe, since Resolve runs Inject across all resources in one pass
 	// ordered by registration, not by the Deps() graph. See the lifecycle
 	// safety rule in [github.com/omcrgnt/app]'s package doc.
+	//
+	// Assign every Deps interface with its own type assert. One concrete value
+	// may implement several Deps interfaces and then appears in args once per
+	// matching stub.
 	Injector interface {
 		Inject([]any)
 	}

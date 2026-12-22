@@ -105,6 +105,57 @@ func TestResolve(t *testing.T) {
 	})
 }
 
+type reader interface{ Read() }
+type writer interface{ Write() }
+
+type rwImpl struct{}
+
+func (*rwImpl) Read()  {}
+func (*rwImpl) Write() {}
+
+type rwConsumer struct {
+	reader reader
+	writer writer
+	args   []any
+}
+
+func (c *rwConsumer) Deps() []any {
+	return []any{(*reader)(nil), (*writer)(nil)}
+}
+
+func (c *rwConsumer) Inject(args []any) {
+	c.args = append([]any(nil), args...)
+	for _, arg := range args {
+		if v, ok := arg.(reader); ok {
+			c.reader = v
+		}
+		if v, ok := arg.(writer); ok {
+			c.writer = v
+		}
+	}
+}
+
+func TestResolve_oneResourceMatchesSeveralInterfaceDeps(t *testing.T) {
+	impl := &rwImpl{}
+	consumer := &rwConsumer{}
+
+	if err := Resolve(restest.With(consumer, impl)); err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if len(consumer.args) != 2 {
+		t.Fatalf("args=%d, want 2 (one entry per Deps stub)", len(consumer.args))
+	}
+	if consumer.args[0] != impl || consumer.args[1] != impl {
+		t.Fatalf("both args must be the same resource, got %#v", consumer.args)
+	}
+	if consumer.reader == nil {
+		t.Fatal("reader was not assigned")
+	}
+	if consumer.writer == nil {
+		t.Fatal("writer was not assigned")
+	}
+}
+
 type concreteConsumer struct {
 	repo *repoImpl
 }

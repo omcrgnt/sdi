@@ -50,12 +50,13 @@ func (r *service) Deps() []any {
 
 func (r *service) Inject(args []any) {
     for _, arg := range args {
-        switch v := arg.(type) {
-        case repo:
+        if v, ok := arg.(repo); ok {
             r.repo = v
         }
     }
 }
 ```
+
+Каждый интерфейс из `Deps()` проверяется отдельно. Один конкретный тип может реализовать несколько зависимостей сразу и тогда закрывает все подходящие поля.
 
 После генерации: `res.Add` / `builder.Build` → `sdi.Resolve(res.Default)`.
