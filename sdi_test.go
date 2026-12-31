@@ -76,7 +76,7 @@ func TestResolve(t *testing.T) {
 
 	t.Run("unresolved dependency error", func(t *testing.T) {
 		err := Resolve(restest.With(&mockService{}))
-		if err == nil || !strings.Contains(err.Error(), "unresolved dependency") {
+		if err == nil || !errors.Is(err, ErrUnresolvedDependency) || !strings.Contains(err.Error(), "unresolved dependency") {
 			t.Errorf("expected unresolved error, got %v", err)
 		}
 	})
@@ -242,7 +242,7 @@ func TestResolveConcreteMatching(t *testing.T) {
 		other := &otherHandler{}
 
 		err := Resolve(restest.With(consumer, other))
-		if err == nil || !strings.Contains(err.Error(), "unresolved dependency") {
+		if err == nil || !errors.Is(err, ErrUnresolvedDependency) || !strings.Contains(err.Error(), "unresolved dependency") {
 			t.Errorf("expected unresolved error, got %v", err)
 		}
 	})
@@ -463,7 +463,7 @@ func TestResolve_depsStubsAreNotNilResources(t *testing.T) {
 		if errors.Is(err, ErrNilResource) {
 			t.Fatalf("Deps pointer stub must not be treated as a nil resource: %v", err)
 		}
-		if err == nil || !strings.Contains(err.Error(), "unresolved dependency") {
+		if err == nil || !errors.Is(err, ErrUnresolvedDependency) || !strings.Contains(err.Error(), "unresolved dependency") {
 			t.Fatalf("expected unresolved dependency error, got %v", err)
 		}
 	})

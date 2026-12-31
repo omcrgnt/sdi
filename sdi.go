@@ -74,15 +74,15 @@ func matchIndices(entries []poolEntry, consumerIdx int, stub any) ([]int, depSpe
 		if spec.card == depMany {
 			return []int{}, spec, nil
 		}
-		return nil, spec, fmt.Errorf("unresolved dependency: type %s for resource %T", depType, entries[consumerIdx].res)
+		return nil, spec, fmt.Errorf("unresolved dependency: type %s for resource %T: %w", depType, entries[consumerIdx].res, ErrUnresolvedDependency)
 	case 1:
 		return matches, spec, nil
 	default:
 		if spec.card == depMany {
 			return matches, spec, nil
 		}
-		return nil, spec, fmt.Errorf("ambiguous dependency: found %d implementations of %s for resource %T",
-			len(matches), depType, entries[consumerIdx].res)
+		return nil, spec, fmt.Errorf("ambiguous dependency: found %d implementations of %s for resource %T: %w",
+			len(matches), depType, entries[consumerIdx].res, ErrAmbiguousDependency)
 	}
 }
 
